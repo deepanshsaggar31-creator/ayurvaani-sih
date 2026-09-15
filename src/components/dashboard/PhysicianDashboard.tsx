@@ -1,0 +1,452 @@
+import { useState, useEffect } from 'react';
+import {
+  Users,
+  ChevronDown,
+  Volume2,
+  Printer,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  ArrowRight,
+  Shield,
+  Layers,
+  Send,
+  Building,
+  User,
+  HeartPulse,
+  Share2,
+  Check
+} from 'lucide-react';
+import { ConsultationRecord, MOCK_CONSULTATION_QUEUE } from '../../data/mockPhysicianData';
+import { PatientContextPanel } from './PatientContextPanel';
+import { ClinicalDraftEditor } from './ClinicalDraftEditor';
+import { DocumentPreviewModal } from './DocumentPreviewModal';
+import { BrandLogo } from '../BrandLogo';
+import { sounds, speakText } from '../../utils/audio';
+import { OpdToken, PatientInfo } from '../../types';
+import { supabase } from '../../supabaseClient';
+
+interface PhysicianDashboardProps {
+  onBackToKiosk: () => void;
+  kioskToken?: OpdToken | null;
+  kioskPatient?: PatientInfo | null;
+  activeConsultationId?: string | null;
+}
+
+export const PhysicianDashboard = ({
+  onBackToKiosk,
+  kioskToken,
+  kioskPatient,
+  activeConsultationId,
+}: PhysicianDashboardProps) => {
+  const [queue, setQueue] = useState<ConsultationRecord[]>(() => {
+    // If a token was generated in the kiosk, place it at the front of the doctor's queue!
+    if (kioskToken && kioskPatient) {
+      const livePatient: ConsultationRecord = {
+        id: 'kiosk-live-patient',
+        tokenNumber: kioskToken.tokenNumber,
+        name: kioskPatient.name || 'Walk-in Patient',
+        age: kioskPatient.age || '38',
+        gender: kioskPatient.gender ? (kioskPatient.gender === 'male' ? 'Male' : kioskPatient.gender === 'female' ? 'Female' : 'Other') : 'Male',
+        abhaId: kioskPatient.abhaId || '14-5521-8900-1123',
+        department: kioskToken.departmentName || 'Kaya Chikitsa (Ayurveda OPD)',
+        intakeLanguage: 'Voice Intake (Self-Service Kiosk)',
+        triagePriority: kioskToken.triagePriority,
+        intakeTimestamp: kioskToken.timestamp || 'Just now',
+        waitTime: 'Next in Queue',
+
+        redFlags: [
+          {
+            title: 'Kiosk Intake Completed',
+            description: 'Patient checked in via self-service terminal. High-speed OCR extracted 3 prescription items and preliminary symptom history.',
+            severity: 'info',
+          },
+        ],
+
+        documents: [
+          {
+            id: 'kiosk-doc-1',
+            title: 'AIIA OPD Previous Prescription Slip',
+            date: '10 Feb 2024',
+            type: 'Prescription',
+            hospital: 'All India Institute of Ayurveda, Sarita Vihar',
+            doctor: 'Dr. V. K. Nambiar (MD Ayu)',
+            summary: 'Ayurvedic formulations prescribed for digestive sluggishness and joint discomfort.',
+            previewLines: [
+              'Rx: Avipattikar Churna 3g BD with lukewarm water',
+              'Yogaraj Guggulu 2 tabs BD after meals',
+              'Advised: Fasting Blood Sugar, Lipid Profile',
+            ],
+            imageSampleType: 'rx',
+          },
+        ],
+
+        abnormalLabs: [
+          {
+            parameter: 'Fasting Blood Sugar',
+            value: '138',
+            unit: 'mg/dL',
+            normalRange: '70 - 99 mg/dL',
+            flag: 'High',
+          },
+        ],
+
+        ayush: {
+          prakriti: 'Vata-Pitta (वात-पित्त)',
+          agni: 'Vishamagni (विषमाग्नि)',
+          koshtha: 'Krura Koshtha (क्रूर कोष्ठ)',
+          dhatuDushya: 'Rasa & Asthi Dhatu',
+          aharaVihara: 'Irregular meal timings; excessive tea and spicy snacks',
+          gunaLakshana: 'Ruksha & Ushna Guna',
+          sampraptiSummary: 'Agni mandya with Ama formation in Kostha.',
+        },
+
+        chiefComplaint: 'Indigestion, acidity, and dull knee stiffness.',
+        socrates: {
+          site: 'Epigastrium and bilateral knees',
+          onset: 'Gradual over 2 weeks',
+          character: 'Burning and stiffness',
+          radiation: 'Non-radiating',
+          associations: 'Bloating, morning joint rigidity',
+          timeCourse: 'Worse after lunch and early morning',
+          exacerbatingRelieving: 'Better with hot ginger water',
+          severity: 5,
+        },
+        hpiDraft: 'Adult patient reports recurrent acid dyspepsia and morning joint stiffness for 2 weeks. Intake performed via AYURVAANI touch terminal.',
+        pastMedicalHistory: ['Dyspepsia (recurrent)', 'Mild Osteoarthritis'],
+        allergies: [{ allergen: 'Sulfa Drugs', reaction: 'Mild itching', severity: 'Mild' }],
+        currentMedications: [
+          { name: 'Avipattikar Churna', dose: '3g', frequency: 'BD', indication: 'Acidity' },
+        ],
+        physicalExamNotes: 'Patient ambulatory, pleasant. Abdomen soft, non-tender. Knee range of motion normal with mild crepitus.',
+        doctorPrescriptionNotes: '1. Tab. Pantoprazole 40mg OD before breakfast for 10 days.\n2. Continue lifestyle modifications.',
+        ayushRxNotes: '1. Avipattikar Churna 3g with warm water.\n2. Shankha Bhasma 250mg post meals.',
+      };
+
+      return [livePatient, ...MOCK_CONSULTATION_QUEUE];
+    }
+    return MOCK_CONSULTATION_QUEUE;
+  });
+
+  const [activePatientIndex, setActivePatientIndex] = useState(0);
+  const [clinicalView, setClinicalView] = useState<'allopathy' | 'ayush'>('allopathy');
+  const [selectedDocForPreview, setSelectedDocForPreview] = useState<ConsultationRecord['documents'][0] | null>(null);
+  const [showQueueDropdown, setShowQueueDropdown] = useState(false);
+  const [statusToast, setStatusToast] = useState<string | null>(null);
+  const [isCallingAudio, setIsCallingAudio] = useState(false);
+  const [isLoadingSummary, setIsLoadingSummary] = useState(false);
+
+  const activePatient = queue[activePatientIndex] || queue[0];
+
+  const showToast = (msg: string) => {
+    setStatusToast(msg);
+    setTimeout(() => {
+      setStatusToast(null);
+    }, 4000);
+  };
+
+  // Generate real AI summary when dashboard loads with a consultation
+  useEffect(() => {
+    if (activeConsultationId && kioskToken) {
+      const fetchSummary = async () => {
+        setIsLoadingSummary(true);
+        showToast("Generating real-time AI clinical summary...");
+        try {
+          const { data, error } = await supabase.functions.invoke('generate-summary', {
+            body: { consultationId: activeConsultationId }
+          });
+          
+          if (error) throw error;
+          
+          if (data && data.summary) {
+            setQueue((prevQueue) => {
+              const newQueue = [...prevQueue];
+              newQueue[0] = {
+                ...newQueue[0],
+                chiefComplaint: data.summary.chief_complaint || newQueue[0].chiefComplaint,
+                hpiDraft: data.summary.history_of_present_illness || newQueue[0].hpiDraft,
+                pastMedicalHistory: data.summary.past_medical_surgical ? [data.summary.past_medical_surgical] : newQueue[0].pastMedicalHistory,
+                physicalExamNotes: data.summary.review_of_systems || newQueue[0].physicalExamNotes,
+              };
+              return newQueue;
+            });
+            showToast("AI Summary Generated successfully.");
+          }
+        } catch (err) {
+          console.error("Failed to generate summary", err);
+          showToast("Failed to generate real AI summary. Showing drafted version.");
+        } finally {
+          setIsLoadingSummary(false);
+        }
+      };
+      fetchSummary();
+    }
+  }, [activeConsultationId, kioskToken]);
+
+  // Call Next Patient with realistic bilingual audio PA announcement
+  const handleCallPatient = () => {
+    sounds.playTap();
+    setIsCallingAudio(true);
+    sounds.playCallChime();
+
+    const announcementText = `Attention please. Token number ${activePatient.tokenNumber}, ${activePatient.name}, please proceed to OPD Consultation Room 108. टोकन नंबर ${activePatient.tokenNumber}, कमरा नंबर 108 में पधारें।`;
+    speakText(announcementText, 'en');
+
+    showToast(`Calling Patient: Token ${activePatient.tokenNumber} (${activePatient.name}) to Room 108`);
+
+    setTimeout(() => {
+      setIsCallingAudio(false);
+    }, 5000);
+  };
+
+  // Push to HIS / FHIR handler
+  const handleSaveAndPush = () => {
+    sounds.playSuccess();
+    showToast(`Intake approved & committed to Hospital Information System (FHIR Encounter: #ENC-${activePatient.tokenNumber})`);
+    
+    // Automatically advance to next waiting patient if available
+    if (activePatientIndex < queue.length - 1) {
+      setTimeout(() => {
+        setActivePatientIndex((prev) => prev + 1);
+      }, 1200);
+    }
+  };
+
+  // Reject / Re-interview handler
+  const handleReject = () => {
+    sounds.playTap();
+    showToast(`Token ${activePatient.tokenNumber} marked for Nursing Re-interview at Triage Counter 2.`);
+    if (activePatientIndex < queue.length - 1) {
+      setActivePatientIndex((prev) => prev + 1);
+    }
+  };
+
+  return (
+    <div
+      id="physician-dashboard-root"
+      className="min-h-screen bg-slate-100 text-slate-900 font-sans flex flex-col"
+      style={{
+        fontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+      }}
+    >
+      {/* Top Main Navigation Bar */}
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-2xs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          {/* Brand & Hospital Subtitle */}
+          <div className="flex items-center gap-3">
+            <BrandLogo />
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-base font-extrabold tracking-tight text-slate-900">
+                  AYURVAANI <span className="text-emerald-600 font-bold">EHR Doctor Portal</span>
+                </span>
+                <span className="hidden sm:inline-block text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
+                  OPD Room 108
+                </span>
+              </div>
+              <div className="text-[11px] text-slate-500 font-medium flex items-center gap-2">
+                All India Institute of Ayurveda & Clinical OPD • Real-time Kiosk Stream
+                {isLoadingSummary && <span className="text-amber-500 font-bold animate-pulse"> (AI Summarizing...)</span>}
+              </div>
+            </div>
+          </div>
+
+          {/* Queue Selector & Switch back to Kiosk button */}
+          <div className="flex items-center gap-2.5">
+            {/* Queue Dropdown Trigger */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  sounds.playTap();
+                  setShowQueueDropdown(!showQueueDropdown);
+                }}
+                className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
+              >
+                <Users className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Queue ({queue.length} Waiting)</span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              </button>
+
+              {showQueueDropdown && (
+                <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 p-2 z-50 space-y-1">
+                  <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                    Active Patient Queue
+                  </div>
+                  {queue.map((pt, idx) => (
+                    <button
+                      key={pt.id}
+                      onClick={() => {
+                        sounds.playTap();
+                        setActivePatientIndex(idx);
+                        setShowQueueDropdown(false);
+                      }}
+                      className={`w-full text-left p-2 rounded-xl text-xs flex items-center justify-between transition-colors cursor-pointer ${
+                        idx === activePatientIndex
+                          ? 'bg-emerald-50 text-emerald-950 font-bold border border-emerald-200'
+                          : 'hover:bg-slate-50 text-slate-700'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-[11px] font-bold text-slate-900">
+                            {pt.tokenNumber}
+                          </span>
+                          <span>•</span>
+                          <span className="truncate">{pt.name}</span>
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          Age {pt.age} • {pt.gender}
+                        </div>
+                      </div>
+
+                      <span
+                        className={`text-[9px] uppercase font-black px-1.5 py-0.5 rounded-full ${
+                          pt.triagePriority.includes('Red')
+                            ? 'bg-rose-100 text-rose-700'
+                            : pt.triagePriority.includes('Yellow')
+                            ? 'bg-amber-100 text-amber-700'
+                            : 'bg-emerald-100 text-emerald-700'
+                        }`}
+                      >
+                        {pt.triagePriority.split(' ')[0]}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Back to Patient Kiosk Mode Toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playTap();
+                onBackToKiosk();
+              }}
+              className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center gap-1.5 cursor-pointer shadow-2xs"
+            >
+              <ArrowRight className="w-3.5 h-3.5 rotate-180 text-slate-500" />
+              <span>Patient Kiosk Mode</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Active Patient Context Banner Bar */}
+        <div className="bg-slate-900 text-white border-t border-slate-800 px-4 sm:px-6 py-2.5">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            {/* Left: Patient Demographics & ABHA */}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded bg-emerald-500 text-slate-950 font-mono font-black text-sm">
+                  {activePatient.tokenNumber}
+                </span>
+                <span className="text-sm font-extrabold tracking-tight text-white">
+                  {activePatient.name}
+                </span>
+                <span className="text-slate-400 font-medium">
+                  ({activePatient.age} yrs • {activePatient.gender})
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1 text-slate-300">
+                <span className="text-slate-400">ABHA:</span>
+                <span className="font-mono font-semibold text-emerald-300 bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700">
+                  {activePatient.abhaId}
+                </span>
+              </div>
+
+              <div className="hidden md:flex items-center gap-1 text-slate-400">
+                <span>Dept:</span>
+                <span className="text-slate-200 font-semibold">{activePatient.department}</span>
+              </div>
+
+              <div className="hidden lg:flex items-center gap-1 text-slate-400">
+                <span>Intake:</span>
+                <span className="text-slate-300">{activePatient.intakeLanguage}</span>
+              </div>
+            </div>
+
+            {/* Right: Quick Action Buttons */}
+            <div className="flex items-center gap-2">
+              {/* Call Next Patient Announcement */}
+              <button
+                type="button"
+                onClick={handleCallPatient}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  isCallingAudio
+                    ? 'bg-amber-400 text-slate-950 animate-pulse ring-2 ring-amber-300'
+                    : 'bg-slate-800 hover:bg-slate-700 text-white border border-slate-700'
+                }`}
+                title="Broadcast audio announcement in hospital waiting area"
+              >
+                <Volume2 className="w-3.5 h-3.5 text-amber-400" />
+                <span>{isCallingAudio ? 'Calling...' : 'Call Patient'}</span>
+              </button>
+
+              {/* Print Summary */}
+              <button
+                type="button"
+                onClick={() => {
+                  sounds.playTap();
+                  window.print();
+                }}
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5 text-slate-400" />
+                <span className="hidden sm:inline">Print Summary</span>
+              </button>
+
+              {/* Accept & Push to HIS */}
+              <button
+                type="button"
+                onClick={handleSaveAndPush}
+                className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-98 transition-all"
+              >
+                <Check className="w-4 h-4" />
+                <span>Accept & Push to HIS</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Floating Status Toast Notification */}
+      {statusToast && (
+        <div className="fixed top-24 right-6 z-50 p-3.5 bg-slate-900 text-white text-xs font-semibold rounded-xl shadow-2xl border border-emerald-500 flex items-center gap-2 animate-in fade-in slide-in-from-top-4 duration-200">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{statusToast}</span>
+        </div>
+      )}
+
+      {/* Main Two-Column Desktop Layout */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left Column (5 of 12 cols): Patient Context, Triage & Extracted Records */}
+        <section className="lg:col-span-5 space-y-4">
+          <PatientContextPanel
+            patient={activePatient}
+            onSelectDocument={setSelectedDocForPreview}
+            clinicalView={clinicalView}
+          />
+        </section>
+
+        {/* Right Column (7 of 12 cols): Physician-Editable Intake & AYUSH Draft */}
+        <section className="lg:col-span-7 space-y-4">
+          <ClinicalDraftEditor
+            patient={activePatient}
+            clinicalView={clinicalView}
+            onClinicalViewChange={setClinicalView}
+            onSaveAndPush={handleSaveAndPush}
+            onReject={handleReject}
+          />
+        </section>
+      </main>
+
+      {/* Scanned Medical Document Full Resolution Modal */}
+      <DocumentPreviewModal
+        document={selectedDocForPreview}
+        onClose={() => setSelectedDocForPreview(null)}
+      />
+    </div>
+  );
+};
