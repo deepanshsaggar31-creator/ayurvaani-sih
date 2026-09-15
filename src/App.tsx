@@ -296,8 +296,6 @@ export default function App() {
 
                     const { data: cData, error: cErr } = await supabase.from('consultations').insert({
                       patient_id: pData.id,
-                      clinical_mode: clinicalMode,
-                      department: clinicalMode === 'ayush' ? 'Kaya Chikitsa' : 'General Medicine',
                       status: 'in_progress'
                     }).select('id').single();
                     if (cErr) throw cErr;

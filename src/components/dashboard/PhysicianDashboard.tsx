@@ -232,7 +232,7 @@ export const PhysicianDashboard = ({
           id,
           chief_complaint,
           created_at,
-          patients ( id, full_name, age, gender, abha_id )
+          patients ( id, name, age, gender, abha_id )
         `)
         .eq('status', 'waiting')
         .order('created_at', { ascending: true });
@@ -246,7 +246,7 @@ export const PhysicianDashboard = ({
         const liveQueue = activeCases.map((c: any, index: number) => ({
           id: c.id,
           tokenNumber: `T-${(index + 1).toString().padStart(3, '0')}`,
-          name: c.patients?.full_name || 'Walk-in Patient',
+          name: c.patients?.name || 'Walk-in Patient',
           age: c.patients?.age?.toString() || '30',
           gender: c.patients?.gender ? (c.patients.gender.charAt(0).toUpperCase() + c.patients.gender.slice(1)) : 'Other',
           abhaId: c.patients?.abha_id || 'Not Available',
@@ -301,7 +301,7 @@ export const PhysicianDashboard = ({
           sounds.playCallChime();
           const { data: ptData } = await supabase.from('patients').select('*').eq('id', payload.new.patient_id).single();
           
-          showToast(`New Patient Intake Completed: ${ptData?.full_name || 'Walk-in'}`);
+          showToast(`New Patient Intake Completed: ${ptData?.name || 'Walk-in'}`);
           
           // Re-fetch queue to keep it synced
           fetchQueue();
