@@ -338,7 +338,14 @@ export default function App() {
                 documents={scannedDocuments}
                 activeConsultationId={activeConsultationId}
                 onUpdateDocuments={setScannedDocuments}
-                onProceed={() => {
+                onProceed={async () => {
+                  if (activeConsultationId && activeConsultationId !== '22222222-2222-2222-2222-222222222222') {
+                    const complaint = symptoms.customDescription || symptoms.selectedSymptoms.join(', ');
+                    await supabase
+                      .from('consultations')
+                      .update({ status: 'waiting', chief_complaint: complaint })
+                      .eq('id', activeConsultationId);
+                  }
                   const token = generateOpdToken();
                   setGeneratedToken(token);
                   setCurrentStep(6);

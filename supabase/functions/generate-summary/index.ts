@@ -36,8 +36,8 @@ serve(async (req) => {
 
     const formattedDocs = documents?.map(doc => `[${doc.document_type}]: ${doc.extracted_text}`).join('\n') || 'No documents uploaded.'
 
-    // 3. Call Gemini API for Summarization
-    const geminiApiKey = Deno.env.get('GEMINI_API_KEY')
+    // 3. Call OpenRouter API for Summarization
+    const openRouterApiKey = Deno.env.get('OPENROUTER_API_KEY')
     const prompt = `You are an expert physician assistant. Your task is to generate a structured clinical summary from the provided patient conversation and uploaded document texts.
     IMPORTANT: Even if the conversation history or uploaded documents are in Hindi or another language, you MUST translate and output the final clinical summary in English.
     Format the summary with the following sections in JSON format:
@@ -58,17 +58,21 @@ serve(async (req) => {
     
     Return ONLY valid JSON.`
 
-    const geminiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiApiKey}`, {
+    const orRes = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${openRouterApiKey}`
+      },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json" }
+        model: 'openai/gpt-4o-mini',
+        messages: [{ role: 'user', content: prompt }],
+        response_format: { type: "json_object" }
       })
     })
     
-    const geminiData = await geminiRes.json()
-    const summaryText = geminiData.candidates?.[0]?.content?.parts?.[0]?.text || "{}"
+    const orData = await orRes.json()
+    const summaryText = orData.choices?.[0]?.message?.content || "{}"
     let structuredSummary;
     try {
         structuredSummary = JSON.parse(summaryText);

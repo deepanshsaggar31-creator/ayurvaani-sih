@@ -35,8 +35,8 @@ serve(async (req) => {
 
     const formattedHistory = history?.map(msg => `${msg.role}: ${msg.content}`).join('\n') || '';
 
-    // 3. Call Gemini API
-    const geminiApiKey = Deno.env.get('GEMINI_API_KEY')
+    // 3. Call OpenRouter API
+    const openRouterApiKey = Deno.env.get('OPENROUTER_API_KEY')
     
     let prompt = `You are an AI clinical assistant (MediKiosk) conducting a medical history taking.
     Identify any red-flag emergency symptoms (like severe chest pain, stroke signs, severe bleeding). Keep responses concise and empathetic.
@@ -67,17 +67,21 @@ serve(async (req) => {
     
     AI:`
 
-    const geminiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiApiKey}`, {
+    const orRes = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${openRouterApiKey}`
+      },
       body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json" }
+        model: 'openai/gpt-4o-mini',
+        messages: [{ role: 'user', content: prompt }],
+        response_format: { type: "json_object" }
       })
     })
     
-    const geminiData = await geminiRes.json()
-    const aiResponseText = geminiData.candidates?.[0]?.content?.parts?.[0]?.text || '{"response": "API Error", "is_emergency": false}';
+    const orData = await orRes.json()
+    const aiResponseText = orData.choices?.[0]?.message?.content || `{"response": "API Error: ${orData.error?.message || 'Unknown error'}", "is_emergency": false}`;
     
     let parsedResponse = { response: "API Error", is_emergency: false };
     try {

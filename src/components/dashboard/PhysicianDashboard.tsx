@@ -145,43 +145,174 @@ export const PhysicianDashboard = ({
     }, 4000);
   };
 
-  // Generate real AI summary when dashboard loads with a consultation
+  // Generate or fetch real AI summary when a patient is selected
   useEffect(() => {
-    if (activeConsultationId && kioskToken) {
+    if (activePatient && activePatient.id !== 'kiosk-live-patient') {
       const fetchSummary = async () => {
         setIsLoadingSummary(true);
-        showToast("Generating real-time AI clinical summary...");
+        showToast(`Loading clinical data for ${activePatient.name}...`);
         try {
-          const { data, error } = await supabase.functions.invoke('generate-summary', {
-            body: { consultationId: activeConsultationId }
-          });
-          
-          if (error) throw error;
-          
-          if (data && data.summary) {
+          // 1. Try to fetch existing summary from database
+          const { data: existingSummary } = await supabase
+            .from('summaries')
+            .select('structured_summary')
+            .eq('consultation_id', activePatient.id)
+            .single();
+
+          let summaryData = existingSummary?.structured_summary;
+
+          // 2. If no summary exists, generate it via edge function
+          if (!summaryData) {
+            showToast("Generating real-time AI clinical summary...");
+            const { data, error } = await supabase.functions.invoke('generate-summary', {
+              body: { consultationId: activePatient.id }
+            });
+            if (error) throw error;
+            summaryData = data?.summary;
+          }
+
+          if (summaryData) {
+            // Fetch real documents from Supabase
+            const { data: docsData } = await supabase
+              .from('documents')
+              .select('*')
+              .eq('consultation_id', activePatient.id);
+
             setQueue((prevQueue) => {
               const newQueue = [...prevQueue];
-              newQueue[0] = {
-                ...newQueue[0],
-                chiefComplaint: data.summary.chief_complaint || newQueue[0].chiefComplaint,
-                hpiDraft: data.summary.history_of_present_illness || newQueue[0].hpiDraft,
-                pastMedicalHistory: data.summary.past_medical_surgical ? [data.summary.past_medical_surgical] : newQueue[0].pastMedicalHistory,
-                physicalExamNotes: data.summary.review_of_systems || newQueue[0].physicalExamNotes,
+              const ptIndex = newQueue.findIndex(p => p.id === activePatient.id);
+              if (ptIndex === -1) return newQueue;
+
+              // Map real documents if they exist
+              const realDocs = docsData && docsData.length > 0 ? docsData.map((d, i) => ({
+                id: `real-doc-${i}`,
+                title: `${d.document_type} (Scanned)`,
+                date: 'Just now',
+                type: d.document_type,
+                hospital: 'AIIA Intake Kiosk',
+                doctor: 'Extracted via AI',
+                summary: d.extracted_text,
+                previewLines: d.extracted_text.split('\n').slice(0, 3),
+                imageSampleType: 'rx' as const,
+              })) : newQueue[ptIndex].documents;
+              
+              newQueue[ptIndex] = {
+                ...newQueue[ptIndex],
+                chiefComplaint: summaryData.chief_complaint || newQueue[ptIndex].chiefComplaint,
+                hpiDraft: summaryData.history_of_present_illness || newQueue[ptIndex].hpiDraft,
+                pastMedicalHistory: summaryData.past_medical_surgical ? [summaryData.past_medical_surgical] : newQueue[ptIndex].pastMedicalHistory,
+                physicalExamNotes: summaryData.review_of_systems || newQueue[ptIndex].physicalExamNotes,
+                documents: realDocs
               };
               return newQueue;
             });
-            showToast("AI Summary Generated successfully.");
+            showToast("AI Summary & Documents loaded successfully.");
           }
         } catch (err) {
-          console.error("Failed to generate summary", err);
-          showToast("Failed to generate real AI summary. Showing drafted version.");
+          console.error("Failed to fetch summary or documents", err);
+          showToast("Failed to fetch patient data from database.");
         } finally {
           setIsLoadingSummary(false);
         }
       };
-      fetchSummary();
+      
+      // Only fetch if it looks like the placeholder data is still there
+      if (activePatient.hpiDraft === 'Generating AI Draft...') {
+        fetchSummary();
+      }
     }
-  }, [activeConsultationId, kioskToken]);
+  }, [activePatient?.id]);
+
+  // Real-time Queue Subscription
+  useEffect(() => {
+    const fetchQueue = async () => {
+      const { data: activeCases, error } = await supabase
+        .from('consultations')
+        .select(`
+          id,
+          chief_complaint,
+          created_at,
+          patients ( id, full_name, age, gender, abha_id )
+        `)
+        .eq('status', 'waiting')
+        .order('created_at', { ascending: true });
+
+      if (error) {
+        console.error('Error fetching queue:', error);
+        return;
+      }
+
+      if (activeCases && activeCases.length > 0) {
+        const liveQueue = activeCases.map((c: any, index: number) => ({
+          id: c.id,
+          tokenNumber: `T-${(index + 1).toString().padStart(3, '0')}`,
+          name: c.patients?.full_name || 'Walk-in Patient',
+          age: c.patients?.age?.toString() || '30',
+          gender: c.patients?.gender ? (c.patients.gender.charAt(0).toUpperCase() + c.patients.gender.slice(1)) : 'Other',
+          abhaId: c.patients?.abha_id || 'Not Available',
+          department: 'General OPD',
+          intakeLanguage: 'Voice Intake',
+          triagePriority: 'Yellow (Standard)',
+          intakeTimestamp: new Date(c.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}),
+          waitTime: 'Next in Queue',
+          redFlags: [],
+          documents: [],
+          abnormalLabs: [],
+          ayush: {
+            prakriti: 'Assessment Pending',
+            agni: 'Assessment Pending',
+            koshtha: 'Assessment Pending',
+            dhatuDushya: 'Assessment Pending',
+            aharaVihara: 'Assessment Pending',
+            gunaLakshana: 'Assessment Pending',
+            sampraptiSummary: 'Assessment Pending',
+          },
+          chiefComplaint: c.chief_complaint || 'No symptoms provided',
+          socrates: {
+            site: 'Pending', onset: 'Pending', character: 'Pending', radiation: 'Pending',
+            associations: 'Pending', timeCourse: 'Pending', exacerbatingRelieving: 'Pending', severity: 5,
+          },
+          hpiDraft: 'Generating AI Draft...',
+          pastMedicalHistory: [],
+          allergies: [],
+          currentMedications: [],
+          physicalExamNotes: '',
+          doctorPrescriptionNotes: '',
+          ayushRxNotes: '',
+        }));
+        
+        setQueue((prevQueue) => {
+          // Merge avoiding duplicates
+          const newQ = [...liveQueue, ...prevQueue.filter(p => !liveQueue.some(l => l.id === p.id))];
+          return newQ;
+        });
+      }
+    };
+
+    fetchQueue();
+
+    const channel = supabase
+      .channel('public:consultations')
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'consultations', filter: "status=eq.waiting" },
+        async (payload) => {
+          // New patient moved to waiting!
+          sounds.playCallChime();
+          const { data: ptData } = await supabase.from('patients').select('*').eq('id', payload.new.patient_id).single();
+          
+          showToast(`New Patient Intake Completed: ${ptData?.full_name || 'Walk-in'}`);
+          
+          // Re-fetch queue to keep it synced
+          fetchQueue();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
 
   // Call Next Patient with realistic bilingual audio PA announcement
   const handleCallPatient = () => {

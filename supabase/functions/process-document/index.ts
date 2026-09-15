@@ -21,21 +21,25 @@ serve(async (req) => {
 
     // Note: In a real implementation, you would fetch the file buffer from Supabase Storage and pass base64 to Gemini
     // For this example, we assume we pass a prompt describing the task
-    const geminiApiKey = Deno.env.get('GEMINI_API_KEY')
+    const openRouterApiKey = Deno.env.get('OPENROUTER_API_KEY')
     const prompt = `You are an OCR and Document AI extractor for medical documents.
     Extract all text, diagnoses, medications, dosages, and lab values from the document provided at this URL: ${fileUrl}.
     Document Type: ${documentType}`
 
-    const geminiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiApiKey}`, {
+    const orRes = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${openRouterApiKey}`
+      },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }]
+        model: 'openai/gpt-4o-mini',
+        messages: [{ role: 'user', content: prompt }]
       })
     })
     
-    const geminiData = await geminiRes.json()
-    const extractedText = geminiData.candidates?.[0]?.content?.parts?.[0]?.text || "Failed to extract text."
+    const orData = await orRes.json()
+    const extractedText = orData.choices?.[0]?.message?.content || "Failed to extract text."
 
     // Save extracted text to documents table
     const { error: docError } = await supabaseClient
