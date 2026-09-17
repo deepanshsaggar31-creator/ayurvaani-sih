@@ -33,7 +33,7 @@ serve(async (req) => {
         'Authorization': `Bearer ${openRouterApiKey}`
       },
       body: JSON.stringify({
-        model: 'google/gemini-flash-1.5',
+        model: 'meta-llama/llama-3.1-8b-instruct',
         messages: [{ role: 'user', content: prompt }]
       })
     })
