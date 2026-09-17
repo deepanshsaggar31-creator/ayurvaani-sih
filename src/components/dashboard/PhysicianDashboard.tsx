@@ -135,6 +135,7 @@ export const PhysicianDashboard = ({
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const [isCallingAudio, setIsCallingAudio] = useState(false);
   const [isLoadingSummary, setIsLoadingSummary] = useState(false);
+  const [incomingPatientId, setIncomingPatientId] = useState<string | null>(null);
 
   const activePatient = queue[activePatientIndex] || queue[0];
 
@@ -305,6 +306,8 @@ export const PhysicianDashboard = ({
           
           // Re-fetch queue to keep it synced
           fetchQueue();
+          
+          setIncomingPatientId(payload.new.id);
         }
       )
       .subscribe();
@@ -578,6 +581,53 @@ export const PhysicianDashboard = ({
         document={selectedDocForPreview}
         onClose={() => setSelectedDocForPreview(null)}
       />
+
+      {/* Real-time Incoming Patient Modal */}
+      {incomingPatientId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-emerald-100 slide-in-from-bottom-8">
+            <div className="bg-emerald-500 p-4 text-center">
+              <div className="inline-flex p-3 rounded-full bg-white shadow-sm mb-2 animate-bounce">
+                <Users className="w-6 h-6 text-emerald-600" />
+              </div>
+              <h3 className="text-lg font-black text-white">New Patient Arrived!</h3>
+            </div>
+            
+            <div className="p-6 text-center space-y-4">
+              <p className="text-slate-600 font-medium">
+                A new patient has just completed their kiosk intake and was automatically queued.
+              </p>
+              
+              <div className="flex flex-col gap-3 mt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sounds.playTap();
+                    const newIndex = queue.findIndex(p => p.id === incomingPatientId);
+                    if (newIndex !== -1) {
+                      setActivePatientIndex(newIndex);
+                    }
+                    setIncomingPatientId(null);
+                  }}
+                  className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold transition-colors shadow-md cursor-pointer"
+                >
+                  Access Patient Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sounds.playTap();
+                    setIncomingPatientId(null);
+                  }}
+                  className="w-full py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold transition-colors cursor-pointer"
+                >
+                  Dismiss (Keep in Queue)
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
