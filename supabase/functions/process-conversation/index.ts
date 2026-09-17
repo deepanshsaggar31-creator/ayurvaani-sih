@@ -74,7 +74,7 @@ serve(async (req) => {
         'Authorization': `Bearer ${openRouterApiKey}`
       },
       body: JSON.stringify({
-        model: 'openai/gpt-4o-mini',
+        model: 'nvidia/nemotron-3.5-lightning',
         messages: [{ role: 'user', content: prompt }],
         response_format: { type: "json_object" }
       })
