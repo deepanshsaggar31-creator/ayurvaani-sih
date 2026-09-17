@@ -74,7 +74,7 @@ serve(async (req) => {
         'Authorization': `Bearer ${openRouterApiKey}`
       },
       body: JSON.stringify({
-        model: 'nvidia/nemotron-3.5-lightning',
+        model: 'google/gemini-flash-1.5',
         messages: [{ role: 'user', content: prompt }],
         response_format: { type: "json_object" }
       })
