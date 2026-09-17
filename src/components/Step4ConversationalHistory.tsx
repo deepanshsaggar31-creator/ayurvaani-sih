@@ -116,6 +116,10 @@ export const Step4ConversationalHistory = ({
       
       if (data.isEmergency) {
         onEmergency();
+        // Set is_emergency to true in the database for the Doctor Dashboard
+        if (activeConsultationId) {
+          await supabase.from('consultations').update({ is_emergency: true }).eq('id', activeConsultationId);
+        }
       }
       
       // Auto-play TTS for AI response
