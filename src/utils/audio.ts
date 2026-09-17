@@ -1,5 +1,7 @@
 import { LanguageCode } from '../types';
+import { supabase } from '../supabaseClient';
 
+let currentAudio: HTMLAudioElement | null = null;
 // Web Audio API synthesizer for kiosk touch sounds and audio guidance
 
 class SoundManager {
@@ -137,35 +139,19 @@ class SoundManager {
 
 export const sounds = new SoundManager();
 
-// Browser Speech Synthesis for multi-lingual spoken assistance
-export function speakText(
-  text: string,
-  lang: LanguageCode,
-  onStart?: () => void,
-  onEnd?: () => void
-) {
+// Browser Speech Synthesis for multi-lingual spoken assistance (Fallback)
+function fallbackSpeakText(text: string, lang: LanguageCode, onStart?: () => void, onEnd?: () => void) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     if (onEnd) setTimeout(onEnd, 1500);
     return;
   }
-
-  window.speechSynthesis.cancel();
-
   const utterance = new SpeechSynthesisUtterance(text);
-  
-  // Set appropriate voice locale
   const langMap: Record<LanguageCode, string> = {
-    en: 'en-IN',
-    hi: 'hi-IN',
-    ta: 'ta-IN',
-    te: 'te-IN',
-    bn: 'bn-IN',
-    mr: 'mr-IN',
-    kn: 'kn-IN',
-    gu: 'gu-IN',
+    en: 'en-IN', hi: 'hi-IN', ta: 'ta-IN', te: 'te-IN',
+    bn: 'bn-IN', mr: 'mr-IN', kn: 'kn-IN', gu: 'gu-IN',
   };
   utterance.lang = langMap[lang] || 'en-IN';
-  utterance.rate = 0.92; // Slightly measured pace for clarity in public kiosk
+  utterance.rate = 0.92;
   utterance.pitch = 1.0;
 
   if (onStart) utterance.onstart = onStart;
@@ -173,11 +159,59 @@ export function speakText(
     utterance.onend = onEnd;
     utterance.onerror = onEnd;
   }
-
   window.speechSynthesis.speak(utterance);
 }
 
+export async function speakText(
+  text: string,
+  lang: LanguageCode,
+  onStart?: () => void,
+  onEnd?: () => void
+) {
+  stopSpeaking(); // Stop any currently playing audio
+
+  try {
+    if (onStart) onStart();
+
+    // Call Supabase Edge Function to get TTS audio
+    const { data, error } = await supabase.functions.invoke('generate-speech', {
+      body: { text, language: lang }
+    });
+
+    if (error || !data?.audioBase64) {
+      console.error('TTS API Failed, falling back to browser speech:', error);
+      fallbackSpeakText(text, lang, undefined, onEnd);
+      return;
+    }
+
+    // Play base64 audio
+    const audioSrc = `data:audio/mp3;base64,${data.audioBase64}`;
+    const audio = new Audio(audioSrc);
+    currentAudio = audio;
+
+    audio.onended = () => {
+      if (onEnd) onEnd();
+      currentAudio = null;
+    };
+    audio.onerror = (e) => {
+      console.error('Audio playback error, falling back:', e);
+      fallbackSpeakText(text, lang, undefined, onEnd);
+      currentAudio = null;
+    };
+
+    await audio.play();
+  } catch (err) {
+    console.error('Failed to generate speech, falling back:', err);
+    fallbackSpeakText(text, lang, undefined, onEnd);
+  }
+}
+
 export function stopSpeaking() {
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio.currentTime = 0;
+    currentAudio = null;
+  }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
