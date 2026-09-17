@@ -11,10 +11,12 @@ import {
   Flame,
   Activity,
   Send,
-  ClipboardList
+  ClipboardList,
+  Play,
+  Square
 } from 'lucide-react';
 import { ConsultationRecord } from '../../data/mockPhysicianData';
-import { sounds } from '../../utils/audio';
+import { sounds, speakText, stopSpeaking } from '../../utils/audio';
 
 interface ClinicalDraftEditorProps {
   patient: ConsultationRecord;
@@ -46,6 +48,8 @@ export const ClinicalDraftEditor = ({
   const [physicalExamNotes, setPhysicalExamNotes] = useState(patient.physicalExamNotes);
   const [prescriptionNotes, setPrescriptionNotes] = useState(patient.doctorPrescriptionNotes);
   const [ayushRxNotes, setAyushRxNotes] = useState(patient.ayushRxNotes);
+  
+  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
 
   // Sync when active patient changes
   useEffect(() => {
@@ -74,6 +78,32 @@ export const ClinicalDraftEditor = ({
   const handleRemovePastHistory = (idx: number) => {
     sounds.playTap();
     setPastHistory(pastHistory.filter((_, i) => i !== idx));
+  };
+
+  const handleToggleAudio = () => {
+    sounds.playTap();
+    if (isPlayingAudio) {
+      stopSpeaking();
+      setIsPlayingAudio(false);
+    } else {
+      const historyText = `
+        Patient ${patient.name}, age ${patient.age}.
+        Primary chief complaint: ${chiefComplaint}.
+        Pain site is ${socratesSite}, onset and duration is ${socratesOnset}.
+        Sensation character is ${socratesChar}.
+        History of present illness: ${hpiDraft}.
+        Past medical history includes: ${pastHistory.length > 0 ? pastHistory.join(', ') : 'None'}.
+        Documented allergies: ${allergies.length > 0 ? allergies.map(a => a.allergen).join(', ') : 'None'}.
+      `;
+      
+      setIsPlayingAudio(true);
+      speakText(
+        historyText,
+        'en',
+        () => setIsPlayingAudio(true),
+        () => setIsPlayingAudio(false)
+      );
+    }
   };
 
   return (
@@ -128,7 +158,21 @@ export const ClinicalDraftEditor = ({
             <ClipboardList className="w-4 h-4 text-indigo-600" />
             <span>Chief Complaint & HPI (SOCRATES Structure)</span>
           </div>
-          <span className="text-[11px] font-mono text-slate-400">ICD-11 / NAMASTE Mapping</span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleToggleAudio}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase transition-colors cursor-pointer ${
+                isPlayingAudio 
+                  ? 'bg-rose-100 text-rose-700 hover:bg-rose-200 ring-1 ring-rose-300' 
+                  : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 ring-1 ring-indigo-200'
+              }`}
+            >
+              {isPlayingAudio ? <Square className="w-3 h-3 fill-rose-700" /> : <Play className="w-3 h-3 fill-indigo-700" />}
+              <span>{isPlayingAudio ? 'Stop Audio' : 'Listen to History'}</span>
+            </button>
+            <span className="text-[11px] font-mono text-slate-400">ICD-11 / NAMASTE Mapping</span>
+          </div>
         </div>
 
         <div>
