@@ -128,6 +128,10 @@ export const PhysicianDashboard = ({
     return MOCK_CONSULTATION_QUEUE;
   });
 
+  const [recentPatients, setRecentPatients] = useState<ConsultationRecord[]>([]);
+  const [showRecentsDropdown, setShowRecentsDropdown] = useState(false);
+  const [activeList, setActiveList] = useState<'queue' | 'recents'>('queue');
+
   const [activePatientIndex, setActivePatientIndex] = useState(0);
   const [clinicalView, setClinicalView] = useState<'allopathy' | 'ayush'>('allopathy');
   const [selectedDocForPreview, setSelectedDocForPreview] = useState<ConsultationRecord['documents'][0] | null>(null);
@@ -143,7 +147,9 @@ export const PhysicianDashboard = ({
     ? queue.filter(q => q.triagePriority.includes('Red')) 
     : queue;
     
-  const activePatient = filteredQueue[activePatientIndex] || filteredQueue[0] || queue[0];
+  const activePatient = activeList === 'recents' 
+    ? (recentPatients[activePatientIndex] || recentPatients[0] || queue[0])
+    : (filteredQueue[activePatientIndex] || filteredQueue[0] || queue[0]);
 
   const showToast = (msg: string) => {
     setStatusToast(msg);
@@ -354,11 +360,19 @@ export const PhysicianDashboard = ({
     sounds.playSuccess();
     showToast(`Intake approved & committed to Hospital Information System (FHIR Encounter: #ENC-${activePatient.tokenNumber})`);
     
-    // Automatically advance to next waiting patient if available
-    if (activePatientIndex < queue.length - 1) {
-      setTimeout(() => {
-        setActivePatientIndex((prev) => prev + 1);
-      }, 1200);
+    if (activeList === 'queue') {
+      setRecentPatients(prev => [activePatient, ...prev]);
+      setQueue(prev => {
+        const nextQ = prev.filter(p => p.id !== activePatient.id);
+        
+        setActivePatientIndex(idx => {
+          const relevantQueue = viewMode === 'emergency' ? nextQ.filter(q => q.triagePriority.includes('Red')) : nextQ;
+          const maxIdx = Math.max(0, relevantQueue.length - 1);
+          return Math.min(idx, maxIdx);
+        });
+        return nextQ;
+      });
+      setActiveList('queue');
     }
   };
 
@@ -443,6 +457,7 @@ export const PhysicianDashboard = ({
                 onClick={() => {
                   sounds.playTap();
                   setShowQueueDropdown(!showQueueDropdown);
+                  setShowRecentsDropdown(false);
                 }}
                 className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
               >
@@ -461,11 +476,12 @@ export const PhysicianDashboard = ({
                       key={pt.id}
                       onClick={() => {
                         sounds.playTap();
+                        setActiveList('queue');
                         setActivePatientIndex(idx);
                         setShowQueueDropdown(false);
                       }}
                       className={`w-full text-left p-2 rounded-xl text-xs flex items-center justify-between transition-colors cursor-pointer ${
-                        idx === activePatientIndex
+                        activeList === 'queue' && idx === activePatientIndex
                           ? 'bg-emerald-50 text-emerald-950 font-bold border border-emerald-200'
                           : 'hover:bg-slate-50 text-slate-700'
                       }`}
@@ -494,6 +510,63 @@ export const PhysicianDashboard = ({
                       >
                         {pt.triagePriority.split(' ')[0]}
                       </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Recents Dropdown Trigger */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  sounds.playTap();
+                  setShowRecentsDropdown(!showRecentsDropdown);
+                  setShowQueueDropdown(false);
+                }}
+                className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
+              >
+                <Clock className="w-3.5 h-3.5 text-blue-600" />
+                <span>Recents ({recentPatients.length})</span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              </button>
+
+              {showRecentsDropdown && (
+                <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 p-2 z-50 space-y-1">
+                  <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                    Recent Consultations
+                  </div>
+                  {recentPatients.length === 0 && (
+                     <div className="px-2.5 py-3 text-xs text-slate-500 text-center">No recent patients</div>
+                  )}
+                  {recentPatients.map((pt, idx) => (
+                    <button
+                      key={pt.id}
+                      onClick={() => {
+                        sounds.playTap();
+                        setActiveList('recents');
+                        setActivePatientIndex(idx);
+                        setShowRecentsDropdown(false);
+                      }}
+                      className={`w-full text-left p-2 rounded-xl text-xs flex items-center justify-between transition-colors cursor-pointer ${
+                        activeList === 'recents' && idx === activePatientIndex
+                          ? 'bg-blue-50 text-blue-950 font-bold border border-blue-200'
+                          : 'hover:bg-slate-50 text-slate-700'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-[11px] font-bold text-slate-900">
+                            {pt.tokenNumber}
+                          </span>
+                          <span>•</span>
+                          <span className="truncate">{pt.name}</span>
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          Age {pt.age} • {pt.gender}
+                        </div>
+                      </div>
                     </button>
                   ))}
                 </div>
