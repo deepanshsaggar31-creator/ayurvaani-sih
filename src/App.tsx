@@ -20,6 +20,7 @@ import { Step6SummaryToken } from './components/Step6SummaryToken';
 import { EmergencyModal } from './components/EmergencyModal';
 import { PhysicianDashboard } from './components/dashboard/PhysicianDashboard';
 import { stopSpeaking, sounds } from './utils/audio';
+import { KioskAssistantWidget } from './components/KioskAssistantWidget';
 
 // Import our new Supabase testing components
 import { ChatInterface } from './components/ChatInterface';
@@ -236,6 +237,7 @@ export default function App() {
       {/* Flow A: Patient Intake Kiosk (Steps 1 to 6) */}
       {appMode === 'KIOSK' && (
         <>
+          <KioskAssistantWidget language={language} />
           {/* 6-Step Minimal Progress Tracker */}
           <StepNavigation
             currentStep={currentStep}
