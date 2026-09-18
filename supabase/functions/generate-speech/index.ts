@@ -14,30 +14,48 @@ serve(async (req) => {
   try {
     const { text, language } = await req.json()
 
-    // Using Deepgram TTS API
-    const apiKey = Deno.env.get('DEEPGRAM_API_KEY') ?? '8bc302c7d8eff58942d125a13cb8d6b0ed359f9e';
-    
-    // Call Deepgram TTS API (using Aura Orion - Male voice, Linear16 WAV for maximum clarity)
-    const dgRes = await fetch('https://api.deepgram.com/v1/speak?model=aura-orion-en&encoding=linear16&sample_rate=48000', {
-      method: 'POST',
-      headers: { 
-        'Authorization': `Token ${apiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        text: text
-      })
-    })
+    // Map language code to Google TTS format
+    const langMap: Record<string, string> = {
+      en: 'en', hi: 'hi', ta: 'ta', te: 'te', bn: 'bn', mr: 'mr', kn: 'kn', gu: 'gu'
+    }
+    const gLang = langMap[language] || 'en'
 
-    if (!dgRes.ok) {
-      const errorText = await dgRes.text()
-      throw new Error(`Deepgram API Error: ${errorText}`)
+    // Google TTS has a ~200 character limit per request, so we chunk it safely
+    const chunks: string[] = []
+    const words = text.split(' ')
+    let currentChunk = ''
+    for (const word of words) {
+      if ((currentChunk + ' ' + word).length > 150) {
+        chunks.push(currentChunk.trim())
+        currentChunk = word
+      } else {
+        currentChunk += (currentChunk ? ' ' : '') + word
+      }
+    }
+    if (currentChunk) chunks.push(currentChunk.trim())
+
+    // Fetch MP3 chunks from Google Translate TTS in sequence
+    const audioBuffers: Uint8Array[] = []
+    for (const chunk of chunks) {
+      const url = `https://translate.google.com/translate_tts?ie=UTF-8&tl=${gLang}&client=tw-ob&q=${encodeURIComponent(chunk)}`
+      const res = await fetch(url)
+      if (!res.ok) {
+        throw new Error(`Google TTS failed for chunk: ${res.statusText}`)
+      }
+      audioBuffers.push(new Uint8Array(await res.arrayBuffer()))
     }
 
-    // Convert audio buffer to base64
-    const arrayBuffer = await dgRes.arrayBuffer()
-    const uint8Array = new Uint8Array(arrayBuffer)
-    const base64 = encode(uint8Array)
+    // Concatenate all Uint8Arrays (MP3 format supports direct binary concatenation)
+    const totalLength = audioBuffers.reduce((acc, curr) => acc + curr.length, 0)
+    const finalArray = new Uint8Array(totalLength)
+    let offset = 0
+    for (const buf of audioBuffers) {
+      finalArray.set(buf, offset)
+      offset += buf.length
+    }
+
+    // Convert to base64
+    const base64 = encode(finalArray)
 
     return new Response(JSON.stringify({ audioBase64: base64 }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
