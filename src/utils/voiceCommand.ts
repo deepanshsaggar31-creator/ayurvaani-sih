@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef } from 'react';
-import { processVoiceCommand, VoiceCommandIntent } from './openRouterService';
+import type { VoiceCommandIntent } from './openRouterService';
+import { processVoiceCommand } from './openRouterService';
 
 // Add type declarations for Web Speech API
 interface SpeechRecognitionErrorEvent extends Event {

@@ -3,7 +3,7 @@ import { supabase } from '../supabaseClient';
 import { speakText, stopSpeaking } from '../utils/audio';
 import { LanguageCode } from '../types';
 import { useVoiceCommand } from '../utils/voiceCommand';
-import { VoiceCommandIntent } from '../utils/openRouterService';
+import type { VoiceCommandIntent } from '../utils/openRouterService';
 
 interface KioskAssistantWidgetProps {
   language: LanguageCode;
