@@ -232,8 +232,55 @@ export const PhysicianDashboard = ({
       // Only fetch if it looks like the placeholder data is still there
       if (activePatient.hpiDraft === 'Generating AI Draft...') {
         fetchSummary();
+      } else {
+        // Even if we don't fetch summary, we might still want to fetch existing docs just in case
+        fetchSummary();
       }
     }
+
+    // Realtime subscription for Documents
+    if (!activePatient || activePatient.id === 'kiosk-live-patient') return;
+
+    const docChannel = supabase
+      .channel(`public:documents:${activePatient.id}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'documents', filter: `consultation_id=eq.${activePatient.id}` },
+        (payload) => {
+          const d = payload.new as any;
+          setQueue(prevQueue => {
+             const newQueue = [...prevQueue];
+             const ptIndex = newQueue.findIndex(p => p.id === activePatient.id);
+             if (ptIndex === -1) return newQueue;
+             
+             const newDoc = {
+                id: d.id || `real-doc-${Date.now()}`,
+                title: `${d.document_type || 'Document'} (Scanned)`,
+                date: new Date().toLocaleDateString(),
+                type: d.document_type || 'Report',
+                hospital: 'AIIA Intake Kiosk',
+                doctor: 'Extracted via AI',
+                summary: d.extracted_text || 'Pending extraction...',
+                previewLines: d.extracted_text ? d.extracted_text.split('\n').slice(0, 3) : [],
+                imageSampleType: 'rx' as const,
+             };
+             
+             newQueue[ptIndex] = {
+                ...newQueue[ptIndex],
+                documents: [...(newQueue[ptIndex].documents || []), newDoc]
+             };
+             return newQueue;
+          });
+          
+          setStatusToast("New patient document extracted via AI!");
+          setTimeout(() => setStatusToast(null), 4000);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(docChannel);
+    };
   }, [activePatient?.id]);
 
   // Real-time Queue Subscription
