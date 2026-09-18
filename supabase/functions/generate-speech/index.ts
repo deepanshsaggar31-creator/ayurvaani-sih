@@ -17,8 +17,8 @@ serve(async (req) => {
     // Using Deepgram TTS API
     const apiKey = Deno.env.get('DEEPGRAM_API_KEY') ?? '8bc302c7d8eff58942d125a13cb8d6b0ed359f9e';
     
-    // Call Deepgram TTS API (using Aura Orion - Male voice)
-    const dgRes = await fetch('https://api.deepgram.com/v1/speak?model=aura-orion-en&encoding=mp3', {
+    // Call Deepgram TTS API (using Aura Orion - Male voice, Linear16 WAV for maximum clarity)
+    const dgRes = await fetch('https://api.deepgram.com/v1/speak?model=aura-orion-en&encoding=linear16&sample_rate=48000', {
       method: 'POST',
       headers: { 
         'Authorization': `Token ${apiKey}`,

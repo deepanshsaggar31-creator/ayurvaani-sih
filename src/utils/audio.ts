@@ -184,8 +184,8 @@ export async function speakText(
       return;
     }
 
-    // Play base64 audio
-    const audioSrc = `data:audio/mp3;base64,${data.audioBase64}`;
+    // Play base64 audio (Linear16 WAV for maximum clarity)
+    const audioSrc = `data:audio/wav;base64,${data.audioBase64}`;
     const audio = new Audio(audioSrc);
     currentAudio = audio;
 
