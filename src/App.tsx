@@ -78,6 +78,32 @@ export default function App() {
   // Real active consultation tracking
   const [activeConsultationId, setActiveConsultationId] = useState<string | null>(null);
 
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3200);
+  }, []);
+
+  const getTextSizeClass = useCallback(() => {
+    switch (textSize) {
+      case 'large':
+        return 'text-[17px]';
+      case 'xlarge':
+        return 'text-[19px]';
+      default:
+        return 'text-[15px]';
+    }
+  }, [textSize]);
+
+  const canNavigateToStep = useCallback((targetStep: number): boolean => {
+    if (targetStep === 1) return true;
+    if (targetStep === 2) return true;
+    if (targetStep === 3) return patient.consentGiven;
+    if (targetStep === 4) return patient.consentGiven;
+    if (targetStep === 5) return patient.consentGiven;
+    if (targetStep === 6) return generatedToken !== null;
+    return false;
+  }, [patient.consentGiven, generatedToken]);
+
   const handleVoiceIntent = useCallback((intent: any) => { // Type will be VoiceCommandIntent from openRouterService
     if (intent.action === 'navigate') {
       if (intent.target === 'next') {
@@ -110,33 +136,7 @@ export default function App() {
     } else {
       showToast("I didn't quite understand that command.");
     }
-  }, [currentStep, generatedToken, canNavigateToStep]);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3200);
-  };
-
-  const getTextSizeClass = () => {
-    switch (textSize) {
-      case 'large':
-        return 'text-[17px]';
-      case 'xlarge':
-        return 'text-[19px]';
-      default:
-        return 'text-[15px]';
-    }
-  };
-
-  const canNavigateToStep = (targetStep: number): boolean => {
-    if (targetStep === 1) return true;
-    if (targetStep === 2) return true;
-    if (targetStep === 3) return patient.consentGiven;
-    if (targetStep === 4) return patient.consentGiven;
-    if (targetStep === 5) return patient.consentGiven;
-    if (targetStep === 6) return generatedToken !== null;
-    return false;
-  };
+  }, [currentStep, generatedToken, canNavigateToStep, showToast]);
 
   const generateOpdToken = useCallback((): OpdToken => {
     const isAyush = clinicalMode === 'ayush';
