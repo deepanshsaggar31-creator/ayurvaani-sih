@@ -78,6 +78,40 @@ export default function App() {
   // Real active consultation tracking
   const [activeConsultationId, setActiveConsultationId] = useState<string | null>(null);
 
+  const handleVoiceIntent = useCallback((intent: any) => { // Type will be VoiceCommandIntent from openRouterService
+    if (intent.action === 'navigate') {
+      if (intent.target === 'next') {
+        if (canNavigateToStep(currentStep + 1)) {
+          if (currentStep === 6 && !generatedToken) {
+            setGeneratedToken(generateOpdToken());
+          }
+          setCurrentStep(prev => prev + 1);
+        } else {
+          showToast("Cannot navigate to the next step yet. Please complete current step.");
+        }
+      } else if (intent.target === 'back') {
+        if (currentStep > 1) {
+          setCurrentStep(prev => prev - 1);
+        }
+      } else if (intent.target === 'emergency') {
+        setIsEmergencyActive(true);
+      }
+    } else if (intent.action === 'extract_symptoms' && currentStep === 4) {
+      setSymptoms(prev => ({
+        ...prev,
+        selectedSymptoms: Array.from(new Set([...prev.selectedSymptoms, ...(intent.data.symptoms || [])])),
+        customDescription: prev.customDescription 
+          ? prev.customDescription + "\n" + (intent.data.description || "") 
+          : (intent.data.description || ""),
+        severity: intent.data.severity || prev.severity,
+        duration: intent.data.duration || prev.duration
+      }));
+      showToast("Updated symptoms from voice command.");
+    } else {
+      showToast("I didn't quite understand that command.");
+    }
+  }, [currentStep, generatedToken, canNavigateToStep]);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3200);
@@ -237,7 +271,11 @@ export default function App() {
       {/* Flow A: Patient Intake Kiosk (Steps 1 to 6) */}
       {appMode === 'KIOSK' && (
         <>
-          <KioskAssistantWidget language={language} />
+          <KioskAssistantWidget 
+            language={language} 
+            currentStep={currentStep}
+            onVoiceIntent={handleVoiceIntent}
+          />
           {/* 6-Step Minimal Progress Tracker */}
           <StepNavigation
             currentStep={currentStep}

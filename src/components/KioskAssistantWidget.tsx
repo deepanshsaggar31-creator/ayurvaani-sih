@@ -2,12 +2,16 @@ import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../supabaseClient';
 import { speakText, stopSpeaking } from '../utils/audio';
 import { LanguageCode } from '../types';
+import { useVoiceCommand } from '../utils/voiceCommand';
+import { VoiceCommandIntent } from '../utils/openRouterService';
 
 interface KioskAssistantWidgetProps {
   language: LanguageCode;
+  currentStep?: number;
+  onVoiceIntent?: (intent: VoiceCommandIntent) => void;
 }
 
-export const KioskAssistantWidget: React.FC<KioskAssistantWidgetProps> = ({ language }) => {
+export const KioskAssistantWidget: React.FC<KioskAssistantWidgetProps> = ({ language, currentStep = 1, onVoiceIntent }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; text: string }[]>([]);
   const [input, setInput] = useState('');
@@ -15,6 +19,13 @@ export const KioskAssistantWidget: React.FC<KioskAssistantWidgetProps> = ({ lang
   const [hasGreeted, setHasGreeted] = useState(false);
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const { isListening, isProcessing, transcript, startListening, stopListening } = useVoiceCommand(currentStep, (intent) => {
+    // Forward the intent up to App.tsx
+    if (onVoiceIntent) {
+      onVoiceIntent(intent);
+    }
+  });
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -101,8 +112,29 @@ export const KioskAssistantWidget: React.FC<KioskAssistantWidgetProps> = ({ lang
             <div ref={messagesEndRef} />
           </div>
 
+          {/* Voice Command Feedback Area */}
+          {(isListening || isProcessing) && (
+            <div className="px-4 py-2 bg-indigo-50 text-xs text-indigo-700 flex justify-between items-center border-t border-indigo-100">
+              <span className="animate-pulse">
+                {isListening ? "Listening... Speak now." : "Processing voice command..."}
+              </span>
+              {transcript && <span className="truncate ml-2 max-w-[150px] italic">"{transcript}"</span>}
+            </div>
+          )}
+
           {/* Input Area */}
-          <div className="p-3 bg-white border-t flex space-x-2">
+          <div className="p-3 bg-white border-t flex space-x-2 items-center">
+            <button
+              onClick={isListening ? stopListening : startListening}
+              className={`p-2 rounded-full transition-colors focus:outline-none ${
+                isListening 
+                  ? 'bg-red-500 text-white animate-pulse shadow-md shadow-red-200' 
+                  : 'bg-indigo-100 text-indigo-600 hover:bg-indigo-200'
+              }`}
+              title="Use voice command"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" /></svg>
+            </button>
             <input
               type="text"
               value={input}
