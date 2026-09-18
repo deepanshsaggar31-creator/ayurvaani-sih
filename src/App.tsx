@@ -133,6 +133,25 @@ export default function App() {
         duration: intent.data.duration || prev.duration
       }));
       showToast("Updated symptoms from voice command.");
+    } else if (intent.action === 'select_option' && intent.target) {
+      const target = intent.target.toLowerCase();
+      if (currentStep === 1) {
+        if (target.includes('english')) { setLanguage('en'); showToast("Selected English"); }
+        else if (target.includes('hindi')) { setLanguage('hi'); showToast("Selected Hindi"); }
+        else if (target.includes('marathi')) { setLanguage('mr'); showToast("Selected Marathi"); }
+        else if (target.includes('gujarati')) { setLanguage('gu'); showToast("Selected Gujarati"); }
+        else if (target.includes('bengali')) { setLanguage('bn'); showToast("Selected Bengali"); }
+        else if (target.includes('telugu')) { setLanguage('te'); showToast("Selected Telugu"); }
+        else if (target.includes('tamil')) { setLanguage('ta'); showToast("Selected Tamil"); }
+        else if (target.includes('kannada')) { setLanguage('kn'); showToast("Selected Kannada"); }
+        else { showToast(`Language '${intent.target}' not recognized.`); }
+      } else if (currentStep === 3) {
+        if (target.includes('ayurveda') || target.includes('ayush')) { setClinicalMode('ayush'); showToast("Selected Ayurveda"); }
+        else if (target.includes('allopathy') || target.includes('modern')) { setClinicalMode('allopathy'); showToast("Selected Allopathy"); }
+        else { showToast(`Option '${intent.target}' not recognized.`); }
+      } else {
+        showToast("Option selection not available on this step.");
+      }
     } else {
       showToast("I didn't quite understand that command.");
     }
