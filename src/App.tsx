@@ -280,9 +280,7 @@ export default function App() {
         showGatewayReturn={appMode !== 'GATEWAY'}
       />
       
-      <div className="w-full bg-indigo-100 text-indigo-800 text-center py-1 text-sm font-semibold cursor-pointer" onClick={() => setAppMode('TEST_SUPABASE')}>
-        Developer: Click here to test Supabase Backend Integration 🚀
-      </div>
+
 
       {/* Screen 0: Initial Role Gateway (Landing Screen) */}
       {appMode === 'GATEWAY' && (
