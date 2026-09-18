@@ -14,35 +14,28 @@ serve(async (req) => {
   try {
     const { text, language } = await req.json()
 
-    // Using a default ElevenLabs voice ID (Rachel)
-    const voiceId = '21m00Tcm4TlvDq8ikWAM';
-    const apiKey = Deno.env.get('ELEVENLABS_API_KEY') ?? 'sk_5692caf33c9b9b88c60ed93902646eaa6e111030d6c251e9';
+    // Using Deepgram TTS API
+    const apiKey = Deno.env.get('DEEPGRAM_API_KEY') ?? '8bc302c7d8eff58942d125a13cb8d6b0ed359f9e';
     
-    // Call ElevenLabs TTS API
-    const elRes = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
+    // Call Deepgram TTS API (using Aura Asteria voice)
+    const dgRes = await fetch('https://api.deepgram.com/v1/speak?model=aura-asteria-en', {
       method: 'POST',
       headers: { 
-        'Accept': 'audio/mpeg',
-        'xi-api-key': apiKey,
+        'Authorization': `Token ${apiKey}`,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        text: text,
-        model_id: 'eleven_multilingual_v2', // Supports Hindi, English, and other regional languages
-        voice_settings: {
-          stability: 0.5,
-          similarity_boost: 0.75
-        }
+        text: text
       })
     })
 
-    if (!elRes.ok) {
-      const errorText = await elRes.text()
-      throw new Error(`ElevenLabs API Error: ${errorText}`)
+    if (!dgRes.ok) {
+      const errorText = await dgRes.text()
+      throw new Error(`Deepgram API Error: ${errorText}`)
     }
 
     // Convert audio buffer to base64
-    const arrayBuffer = await elRes.arrayBuffer()
+    const arrayBuffer = await dgRes.arrayBuffer()
     const uint8Array = new Uint8Array(arrayBuffer)
     const base64 = encode(uint8Array)
 
