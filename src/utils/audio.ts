@@ -170,40 +170,8 @@ export async function speakText(
 ) {
   stopSpeaking(); // Stop any currently playing audio
 
-  try {
-    if (onStart) onStart();
-
-    // Call Supabase Edge Function to get TTS audio
-    const { data, error } = await supabase.functions.invoke('generate-speech', {
-      body: { text, language: lang }
-    });
-
-    if (error || !data?.audioBase64) {
-      console.error('TTS API Failed, falling back to browser speech:', error);
-      fallbackSpeakText(text, lang, undefined, onEnd);
-      return;
-    }
-
-    // Play base64 audio (Linear16 WAV for maximum clarity)
-    const audioSrc = `data:audio/wav;base64,${data.audioBase64}`;
-    const audio = new Audio(audioSrc);
-    currentAudio = audio;
-
-    audio.onended = () => {
-      if (onEnd) onEnd();
-      currentAudio = null;
-    };
-    audio.onerror = (e) => {
-      console.error('Audio playback error, falling back:', e);
-      fallbackSpeakText(text, lang, undefined, onEnd);
-      currentAudio = null;
-    };
-
-    await audio.play();
-  } catch (err) {
-    console.error('Failed to generate speech, falling back:', err);
-    fallbackSpeakText(text, lang, undefined, onEnd);
-  }
+  // Using Native Browser Web Speech API for 100% reliable, zero-latency TTS
+  fallbackSpeakText(text, lang, onStart, onEnd);
 }
 
 export function stopSpeaking() {
