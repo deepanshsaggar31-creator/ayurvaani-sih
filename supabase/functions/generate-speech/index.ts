@@ -14,29 +14,35 @@ serve(async (req) => {
   try {
     const { text, language } = await req.json()
 
-    const openRouterApiKey = Deno.env.get('OPENROUTER_API_KEY')
+    // Using a default ElevenLabs voice ID (Rachel)
+    const voiceId = '21m00Tcm4TlvDq8ikWAM';
+    const apiKey = Deno.env.get('ELEVENLABS_API_KEY') ?? 'sk_5692caf33c9b9b88c60ed93902646eaa6e111030d6c251e9';
     
-    // Call OpenRouter TTS API
-    const orRes = await fetch('https://openrouter.ai/api/v1/audio/speech', {
+    // Call ElevenLabs TTS API
+    const elRes = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
       method: 'POST',
       headers: { 
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${openRouterApiKey}`
+        'Accept': 'audio/mpeg',
+        'xi-api-key': apiKey,
+        'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        model: 'deepgram/flux-tts',
-        input: text,
-        voice: 'aura-asteria-en'
+        text: text,
+        model_id: 'eleven_multilingual_v2', // Supports Hindi, English, and other regional languages
+        voice_settings: {
+          stability: 0.5,
+          similarity_boost: 0.75
+        }
       })
     })
 
-    if (!orRes.ok) {
-      const errorText = await orRes.text()
-      throw new Error(`OpenRouter API Error: ${errorText}`)
+    if (!elRes.ok) {
+      const errorText = await elRes.text()
+      throw new Error(`ElevenLabs API Error: ${errorText}`)
     }
 
     // Convert audio buffer to base64
-    const arrayBuffer = await orRes.arrayBuffer()
+    const arrayBuffer = await elRes.arrayBuffer()
     const uint8Array = new Uint8Array(arrayBuffer)
     const base64 = encode(uint8Array)
 

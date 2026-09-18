@@ -89,6 +89,15 @@ export const Step5DocumentScanner = ({
     };
   }, [audioGuidance, language, isHindi]);
 
+  const getBase64 = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = error => reject(error);
+    });
+  };
+
   const handleSimulateScan = async (file?: File) => {
     sounds.playTap();
     setIsScanning(true);
@@ -96,10 +105,14 @@ export const Step5DocumentScanner = ({
     try {
       let fileUrl = 'https://example.com/simulated-document.pdf';
       let fileName = 'Prescription_Simulated.pdf';
+      let base64Data = '';
       
       if (file && activeConsultationId) {
         fileName = file.name;
-        // Upload to Supabase Storage
+        // Read file as Base64 for direct AI processing
+        base64Data = await getBase64(file);
+        
+        // Upload to Supabase Storage for physician viewing
         const fileExt = file.name.split('.').pop();
         const filePath = `${activeConsultationId}/${Date.now()}.${fileExt}`;
         
@@ -116,10 +129,11 @@ export const Step5DocumentScanner = ({
         fileUrl = publicUrlData.publicUrl;
       }
 
-      // Call Edge Function
+      // Call Edge Function with base64 data
       const { data, error } = await supabase.functions.invoke('process-document', {
         body: { 
           fileUrl, 
+          base64Data,
           documentType: 'Medical Record', 
           consultationId: activeConsultationId || 'simulated' 
         }
