@@ -122,6 +122,15 @@ export default function App() {
       } else if (intent.target === 'emergency') {
         setIsEmergencyActive(true);
       }
+    } else if (intent.action === 'fill_patient_info' && currentStep === 2) {
+      setPatient(prev => ({
+        ...prev,
+        name: intent.data.name || prev.name,
+        age: intent.data.age || prev.age,
+        gender: intent.data.gender || prev.gender,
+        phone: intent.data.phone || prev.phone
+      }));
+      showToast("Updated patient details from voice command.");
     } else if (intent.action === 'extract_symptoms' && currentStep === 4) {
       setSymptoms(prev => ({
         ...prev,

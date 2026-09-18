@@ -1,6 +1,7 @@
 export type VoiceCommandIntent = 
   | { action: 'navigate'; target: 'next' | 'back' | 'emergency' }
   | { action: 'extract_symptoms'; data: { symptoms: string[], description: string, severity?: number, duration?: string } }
+  | { action: 'fill_patient_info'; data: { name?: string, age?: string, gender?: string, phone?: string } }
   | { action: 'select_option'; target: string }
   | { action: 'unknown' };
 
@@ -19,6 +20,7 @@ The patient is currently on Step ${currentStep} of the kiosk flow.
 - If they want to go back, output: {"action": "navigate", "target": "back"}
 - If they are in an emergency or need urgent help, output: {"action": "navigate", "target": "emergency"}
 - If they want to select an option on the screen (e.g. "Select Hindi", "I prefer Ayurveda", "English please"), output: {"action": "select_option", "target": "<normalized_choice>"} where <normalized_choice> is "hindi", "english", "marathi", "ayurveda", "allopathy", etc.
+- If they are providing personal details (especially on Step 2) like name, age, phone number, or gender, output: {"action": "fill_patient_info", "data": {"name": "John Doe", "age": "45", "gender": "Male", "phone": "9876543210"}}
 - If they are describing symptoms (especially if on Step 4), output: {"action": "extract_symptoms", "data": {"symptoms": ["headache", "fever", ...], "description": "brief summary", "severity": 1-10, "duration": "e.g., 2 days"}}
 - If it's something else entirely, output: {"action": "unknown"}
 
