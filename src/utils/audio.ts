@@ -170,8 +170,62 @@ export async function speakText(
 ) {
   stopSpeaking(); // Stop any currently playing audio
 
-  // Using Native Browser Web Speech API for 100% reliable, zero-latency TTS
-  fallbackSpeakText(text, lang, onStart, onEnd);
+  if (onStart) onStart();
+
+  const langMap: Record<LanguageCode, string> = {
+    en: 'en', hi: 'hi', ta: 'ta', te: 'te',
+    bn: 'bn', mr: 'mr', kn: 'kn', gu: 'gu',
+  };
+  
+  const gLang = langMap[lang] || 'en';
+  
+  // Google TTS has a ~200 char limit. Split text safely by words.
+  const chunks: string[] = [];
+  const words = text.split(' ');
+  let currentChunk = '';
+  
+  for (const word of words) {
+    if ((currentChunk + ' ' + word).length > 150) {
+      chunks.push(currentChunk.trim());
+      currentChunk = word;
+    } else {
+      currentChunk += (currentChunk ? ' ' : '') + word;
+    }
+  }
+  if (currentChunk) chunks.push(currentChunk.trim());
+
+  let currentChunkIndex = 0;
+
+  const playNextChunk = () => {
+    if (currentChunkIndex >= chunks.length) {
+      if (onEnd) onEnd();
+      currentAudio = null;
+      return;
+    }
+
+    const chunk = chunks[currentChunkIndex];
+    const url = `https://translate.google.com/translate_tts?ie=UTF-8&tl=${gLang}&client=tw-ob&q=${encodeURIComponent(chunk)}`;
+    
+    const audio = new Audio(url);
+    currentAudio = audio;
+    
+    audio.onended = () => {
+      currentChunkIndex++;
+      playNextChunk();
+    };
+    
+    audio.onerror = (e) => {
+      console.error('Google TTS error, falling back to Web Speech API', e);
+      fallbackSpeakText(chunk, lang, undefined, onEnd);
+    };
+
+    audio.play().catch(e => {
+      console.error('Audio play blocked:', e);
+      fallbackSpeakText(chunk, lang, undefined, onEnd);
+    });
+  };
+
+  playNextChunk();
 }
 
 export function stopSpeaking() {
