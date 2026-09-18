@@ -154,17 +154,34 @@ export const KioskAssistantWidget: React.FC<KioskAssistantWidgetProps> = ({ lang
         </div>
       )}
 
-      {/* Floating Button */}
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="bg-indigo-600 hover:bg-indigo-700 text-white p-4 rounded-full shadow-2xl shadow-indigo-500/50 transform hover:scale-105 transition-all flex items-center justify-center group"
-      >
-        {isOpen ? (
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
-        ) : (
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" /></svg>
+      {/* Floating Buttons */}
+      <div className="flex flex-col space-y-3 items-center">
+        {/* Dedicated Voice Button (Always visible when chat is closed) */}
+        {!isOpen && (
+          <button
+            onClick={isListening ? stopListening : startListening}
+            className={`p-4 rounded-full shadow-2xl transform hover:scale-105 transition-all flex items-center justify-center ${
+              isListening
+                ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse shadow-red-500/50'
+                : 'bg-white hover:bg-slate-100 text-indigo-600 shadow-slate-300/50 border border-slate-100'
+            }`}
+            title="Start Voice Command"
+          >
+            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" /></svg>
+          </button>
         )}
-      </button>
+
+        <button
+          onClick={() => setIsOpen(!isOpen)}
+          className="bg-indigo-600 hover:bg-indigo-700 text-white p-4 rounded-full shadow-2xl shadow-indigo-500/50 transform hover:scale-105 transition-all flex items-center justify-center group"
+        >
+          {isOpen ? (
+            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+          ) : (
+            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" /></svg>
+          )}
+        </button>
+      </div>
     </div>
   );
 };
