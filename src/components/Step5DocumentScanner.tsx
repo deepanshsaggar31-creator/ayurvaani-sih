@@ -10,7 +10,9 @@ import {
   Pill,
   Activity,
   ArrowLeft,
-  ArrowRight
+  ArrowRight,
+  Bluetooth,
+  QrCode
 } from 'lucide-react';
 import { LanguageCode, ScannedDocument, OcrExtractedField } from '../types';
 import { sounds, speakText, stopSpeaking } from '../utils/audio';
@@ -75,7 +77,19 @@ export const Step5DocumentScanner = ({
   audioGuidance,
 }: Step5Props) => {
   const [isScanning, setIsScanning] = useState(false);
+  const [isBluetoothPairing, setIsBluetoothPairing] = useState(false);
   const isHindi = language === 'hi';
+
+  const handleBluetoothPairing = () => {
+    sounds.playTap();
+    setIsBluetoothPairing(true);
+    
+    // Simulate user scanning QR code and sending file via Bluetooth
+    setTimeout(() => {
+      setIsBluetoothPairing(false);
+      handleSimulateScan(); // Reuse the mock scan processing logic
+    }, 5000);
+  };
 
   useEffect(() => {
     if (audioGuidance) {
@@ -234,6 +248,21 @@ export const Step5DocumentScanner = ({
                 SCANNING DOCUMENT & EXTRACTING OCR FIELDS...
               </div>
             </div>
+          ) : isBluetoothPairing ? (
+            <div className="space-y-4 relative z-10 animate-in fade-in zoom-in duration-300">
+              <div className="bg-white p-4 rounded-xl inline-block mx-auto shadow-md border-4 border-blue-500/30">
+                <QrCode className="w-28 h-28 text-slate-800" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-blue-400 animate-pulse flex items-center justify-center gap-2">
+                  <Bluetooth className="w-4 h-4" />
+                  {isHindi ? "ब्लूटूथ से कनेक्ट करने के लिए क्यूआर कोड स्कैन करें..." : "Scan QR code to connect via Bluetooth..."}
+                </p>
+                <p className="text-xs text-slate-400 mt-1">
+                  {isHindi ? "अपने मोबाइल फोन से दस्तावेज साझा करें" : "Share document directly from your mobile phone"}
+                </p>
+              </div>
+            </div>
           ) : documents.length > 0 ? (
             <div className="w-full relative z-10 space-y-4">
               <div className="flex items-center justify-between text-left bg-slate-800/80 p-3.5 rounded-xl border border-slate-700">
@@ -270,7 +299,7 @@ export const Step5DocumentScanner = ({
           )}
 
           {/* Action Trigger Buttons inside Tray */}
-          {!isScanning && (
+          {!isScanning && !isBluetoothPairing && (
             <div className="mt-4 flex flex-wrap items-center justify-center gap-3 relative z-10">
               <button
                 type="button"
@@ -291,6 +320,15 @@ export const Step5DocumentScanner = ({
                   className="hidden"
                 />
               </label>
+
+              <button
+                type="button"
+                onClick={handleBluetoothPairing}
+                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md transition-all cursor-pointer flex items-center gap-2"
+              >
+                <Bluetooth className="w-4 h-4" />
+                <span>{isHindi ? "ब्लूटूथ से साझा करें" : "Share via Bluetooth"}</span>
+              </button>
             </div>
           )}
         </div>
