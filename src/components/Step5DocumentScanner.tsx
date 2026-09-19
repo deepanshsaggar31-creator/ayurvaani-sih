@@ -121,26 +121,31 @@ export const Step5DocumentScanner = ({
       let fileName = 'Prescription_Simulated.pdf';
       let base64Data = '';
       
-      if (file && activeConsultationId) {
+      if (file) {
         fileName = file.name;
         // Read file as Base64 for direct AI processing
         base64Data = await getBase64(file);
         
-        // Upload to Supabase Storage for physician viewing
-        const fileExt = file.name.split('.').pop();
-        const filePath = `${activeConsultationId}/${Date.now()}.${fileExt}`;
-        
-        const { error: uploadError } = await supabase.storage
-          .from('medical-documents')
-          .upload(filePath, file);
+        // Upload to Supabase Storage for physician viewing if consultation ID exists
+        if (activeConsultationId) {
+          const fileExt = file.name.split('.').pop();
+          const filePath = `${activeConsultationId}/${Date.now()}.${fileExt}`;
           
-        if (uploadError) throw uploadError;
-        
-        const { data: publicUrlData } = supabase.storage
-          .from('medical-documents')
-          .getPublicUrl(filePath);
+          const { error: uploadError } = await supabase.storage
+            .from('medical-documents')
+            .upload(filePath, file);
+            
+          if (uploadError) throw uploadError;
           
-        fileUrl = publicUrlData.publicUrl;
+          const { data: publicUrlData } = supabase.storage
+            .from('medical-documents')
+            .getPublicUrl(filePath);
+            
+          fileUrl = publicUrlData.publicUrl;
+        } else {
+          // Fallback if no consultation is active but we still want to test OCR
+          fileUrl = base64Data;
+        }
       }
 
       // Call Edge Function with base64 data
